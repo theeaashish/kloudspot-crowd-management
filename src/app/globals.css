@@ -4,11 +4,61 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@theme {
+  /* Palette overrides aligned with BoardUI */
+  --color-slate-200: #ebeff5;
+  --color-neutral-100: #f7f7f7;
+  --color-neutral-200: #ebebeb;
+  --color-neutral-925: #121212;
+  --color-blue-400: #3392ff;
+
+  /* Accent ramp (cobalt blue CTA system) */
+  --color-accent-50: var(--color-blue-50);
+  --color-accent-100: var(--color-blue-100);
+  --color-accent-200: var(--color-blue-200);
+  --color-accent-300: var(--color-blue-300);
+  --color-accent-400: var(--color-blue-400);
+  --color-accent-500: var(--color-blue-500);
+  --color-accent-600: var(--color-blue-600);
+  --color-accent-700: var(--color-blue-700);
+  --color-accent-800: var(--color-blue-800);
+  --color-accent-900: var(--color-blue-900);
+  --color-accent-950: var(--color-blue-950);
+
+  /* Extra radius step used by tactile buttons and inputs */
+  --radius-2lg: 10px;
+
+  /* Motion timings */
+  --button-transition-ms: 150ms;
+  --input-transition-ms: 150ms;
+
+  /* Elevation shadows */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.06), 0 1px 3px 0 rgb(0 0 0 / 0.1);
+  --shadow-md:
+    0 2px 4px -1px rgb(0 0 0 / 0.06), 0 4px 6px -1px rgb(0 0 0 / 0.1);
+  --shadow-lg:
+    0 4px 6px -2px rgb(0 0 0 / 0.05), 0 10px 15px -3px rgb(0 0 0 / 0.1);
+  --shadow-xl:
+    0 10px 10px -5px rgb(0 0 0 / 0.04), 0 20px 25px -5px rgb(0 0 0 / 0.1);
+  --shadow-card: 0 1px 1px 0 rgb(0 0 0 / 0.05);
+  --shadow-dropdown:
+    0 1px 1px 0 rgb(0 0 0 / 0.04), 0 4px 4px 0 rgb(0 0 0 / 0.02);
+  --shadow-sidebar:
+    0 1px 0 0 rgb(0 0 0 / 0.0196), 0 1px 12px 0 rgb(0 0 0 / 0.0588),
+    0 0 1px 0 rgb(0 0 0 / 0.3216);
+  --shadow-nav-selected:
+    0 0 0 1px var(--color-accent-500), inset 0 1px 0 0 rgb(255 255 255 / 0.251);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas,
+    "Liberation Mono", monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -39,6 +89,9 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-button-primary-disabled-foreground: var(
+    --color-button-primary-disabled-foreground
+  );
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -55,8 +108,8 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: var(--color-accent-600);
+  --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -66,32 +119,97 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --ring: var(--color-accent-500);
+  --chart-1: var(--color-teal-400);
+  --chart-2: var(--color-blue-400);
+  --chart-3: var(--color-lime-400);
+  --chart-4: var(--color-purple-400);
+  --chart-5: var(--color-amber-400);
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: var(--color-accent-600);
+  --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: var(--color-accent-500);
+  --color-button-primary-disabled-foreground: var(--color-neutral-400);
+  --scrollbar-thumb: oklch(0.2 0 0 / 18%);
+  --scrollbar-thumb-hover: oklch(0.2 0 0 / 32%);
+  color-scheme: light;
+
+  /* Popped-out primary & danger button gradients + bevel shadows */
+  --gradient-button-primary-default: linear-gradient(
+    180deg,
+    var(--color-accent-500) 0%,
+    var(--color-accent-600) 100%
+  );
+  --gradient-button-primary-hover: linear-gradient(
+    180deg,
+    var(--color-accent-400) 0%,
+    var(--color-accent-500) 100%
+  );
+  --gradient-button-primary-active: linear-gradient(
+    180deg,
+    var(--color-accent-600) 0%,
+    var(--color-accent-700) 100%
+  );
+  --gradient-button-primary-disabled: linear-gradient(
+    180deg,
+    var(--color-neutral-200) 0%,
+    var(--color-neutral-300) 100%
+  );
+  --shadow-button-primary:
+    0 1px 2px 0 rgb(21 93 252 / 0.24), 0 4px 10px -2px rgb(21 93 252 / 0.22),
+    0 0 0 1px var(--color-accent-600), inset 0 1px 0 0 rgb(255 255 255 / 0.28);
+  --shadow-button-primary-hover:
+    0 2px 4px 0 rgb(21 93 252 / 0.28), 0 6px 14px -3px rgb(21 93 252 / 0.26),
+    0 0 0 1px var(--color-accent-500), inset 0 1px 0 0 rgb(255 255 255 / 0.34);
+  --shadow-button-primary-active:
+    0 1px 1px 0 rgb(21 93 252 / 0.2), 0 0 0 1px var(--color-accent-700),
+    inset 0 1px 2px 0 rgb(0 0 0 / 0.16);
+
+  --gradient-button-danger-default: linear-gradient(
+    180deg,
+    var(--color-red-500) 0%,
+    var(--color-red-600) 100%
+  );
+  --gradient-button-danger-hover: linear-gradient(
+    180deg,
+    var(--color-red-400) 0%,
+    var(--color-red-500) 100%
+  );
+  --gradient-button-danger-active: linear-gradient(
+    180deg,
+    var(--color-red-600) 0%,
+    var(--color-red-700) 100%
+  );
+  --gradient-button-danger-disabled: linear-gradient(
+    180deg,
+    var(--color-red-100) 0%,
+    var(--color-red-200) 100%
+  );
+  --shadow-button-danger:
+    0 1px 2px 0 rgb(220 38 38 / 0.24), 0 4px 10px -2px rgb(220 38 38 / 0.2),
+    0 0 0 1px var(--color-red-600), inset 0 1px 0 0 rgb(255 255 255 / 0.25);
+  --shadow-button-danger-hover:
+    0 2px 4px 0 rgb(220 38 38 / 0.28), 0 6px 14px -3px rgb(220 38 38 / 0.24),
+    0 0 0 1px var(--color-red-500), inset 0 1px 0 0 rgb(255 255 255 / 0.3);
+  --shadow-button-danger-active:
+    0 1px 1px 0 rgb(220 38 38 / 0.2), 0 0 0 1px var(--color-red-700),
+    inset 0 1px 2px 0 rgb(0 0 0 / 0.16);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  --background: var(--color-neutral-925);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
+  --primary: var(--color-accent-500);
+  --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
@@ -101,33 +219,222 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --ring: var(--color-accent-500);
+  --chart-1: var(--color-teal-400);
+  --chart-2: var(--color-blue-400);
+  --chart-3: var(--color-lime-400);
+  --chart-4: var(--color-purple-400);
+  --chart-5: var(--color-amber-400);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: var(--color-accent-500);
+  --sidebar-primary-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sidebar-ring: var(--color-accent-500);
+  --color-button-primary-disabled-foreground: var(--color-neutral-500);
+  --scrollbar-thumb: oklch(0.8 0 0 / 20%);
+  --scrollbar-thumb-hover: oklch(0.8 0 0 / 36%);
+  color-scheme: dark;
+
+  --gradient-button-primary-disabled: linear-gradient(
+    180deg,
+    var(--color-neutral-700) 0%,
+    var(--color-neutral-800) 100%
+  );
+  --gradient-button-danger-disabled: linear-gradient(
+    180deg,
+    var(--color-red-900) 0%,
+    var(--color-red-950) 100%
+  );
+  --shadow-button-primary:
+    0 1px 2px 0 rgb(0 0 0 / 0.35), 0 4px 12px -2px rgb(21 93 252 / 0.28),
+    0 0 0 1px var(--color-accent-600), inset 0 1px 0 0 rgb(255 255 255 / 0.24);
+  --shadow-button-primary-hover:
+    0 2px 4px 0 rgb(0 0 0 / 0.4), 0 6px 16px -3px rgb(51 146 255 / 0.32),
+    0 0 0 1px var(--color-accent-500), inset 0 1px 0 0 rgb(255 255 255 / 0.3);
+
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.12), 0 1px 3px 0 rgb(0 0 0 / 0.16);
+  --shadow-md:
+    0 2px 4px -1px rgb(0 0 0 / 0.12), 0 4px 6px -1px rgb(0 0 0 / 0.18);
+  --shadow-lg:
+    0 4px 6px -2px rgb(0 0 0 / 0.1), 0 10px 15px -3px rgb(0 0 0 / 0.18);
+  --shadow-xl:
+    0 10px 10px -5px rgb(0 0 0 / 0.08), 0 20px 25px -5px rgb(0 0 0 / 0.2);
+  --shadow-card: 0 1px 1px 0 rgb(0 0 0 / 0.14);
+  --shadow-dropdown:
+    0 1px 1px 0 rgb(0 0 0 / 0.14), 0 4px 4px 0 rgb(0 0 0 / 0.1);
+  --shadow-sidebar:
+    0 1px 0 0 rgb(0 0 0 / 0.1), 0 1px 12px 0 rgb(0 0 0 / 0.16),
+    0 0 1px 0 rgb(0 0 0 / 0.42);
+}
+
+::selection {
+  background-color: color-mix(
+    in oklab,
+    var(--color-accent-500) 24%,
+    transparent
+  );
+  color: inherit;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    accent-color: var(--primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   body {
     @apply bg-background text-foreground;
   }
-  button:not(:disabled), [role="button"]:not(:disabled) {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  html {
-    @apply font-sans;
+}
+
+@utility button-press-motion {
+  transition:
+    background-color var(--button-transition-ms) ease,
+    border-color var(--button-transition-ms) ease,
+    box-shadow var(--button-transition-ms) ease,
+    color var(--button-transition-ms) ease,
+    transform 420ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:active:not(:disabled):not([aria-disabled="true"]) {
+    transform: scale(0.98);
+    transition-duration: 150ms, 150ms, 150ms, 150ms, 220ms;
+  }
+
+  &:disabled,
+  &[aria-disabled="true"] {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    transform: none;
+  }
+}
+
+@utility bg-button-primary {
+  position: relative;
+  isolation: isolate;
+  background-image: var(--gradient-button-primary-default);
+  box-shadow: var(--shadow-button-primary);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background-image: var(--gradient-button-primary-hover);
+    opacity: 0;
+    transition: opacity var(--button-transition-ms) ease;
+  }
+  &:hover:not(:disabled):not([aria-disabled="true"]) {
+    box-shadow: var(--shadow-button-primary-hover);
+  }
+  &:hover:not(:disabled):not([aria-disabled="true"])::before {
+    opacity: 1;
+  }
+  &:active:not(:disabled):not([aria-disabled="true"]) {
+    background-image: var(--gradient-button-primary-active);
+    box-shadow: var(--shadow-button-primary-active);
+  }
+  &:active:not(:disabled):not([aria-disabled="true"])::before {
+    opacity: 0;
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    background-image: var(--gradient-button-primary-disabled);
+    box-shadow: none;
+  }
+  &:disabled::before,
+  &[aria-disabled="true"]::before {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    outline: 1px solid ButtonText;
+  }
+}
+
+@utility bg-button-danger {
+  position: relative;
+  isolation: isolate;
+  background-image: var(--gradient-button-danger-default);
+  box-shadow: var(--shadow-button-danger);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background-image: var(--gradient-button-danger-hover);
+    opacity: 0;
+    transition: opacity var(--button-transition-ms) ease;
+  }
+  &:hover:not(:disabled):not([aria-disabled="true"]) {
+    box-shadow: var(--shadow-button-danger-hover);
+  }
+  &:hover:not(:disabled):not([aria-disabled="true"])::before {
+    opacity: 1;
+  }
+  &:active:not(:disabled):not([aria-disabled="true"]) {
+    background-image: var(--gradient-button-danger-active);
+    box-shadow: var(--shadow-button-danger-active);
+  }
+  &:active:not(:disabled):not([aria-disabled="true"])::before {
+    opacity: 0;
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    background-image: var(--gradient-button-danger-disabled);
+    box-shadow: none;
+  }
+  &:disabled::before,
+  &[aria-disabled="true"]::before {
+    display: none;
+  }
+
+  @media (forced-colors: active) {
+    outline: 1px solid ButtonText;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  &::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
   }
 }

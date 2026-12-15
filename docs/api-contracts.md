@@ -26,13 +26,13 @@ Swagger requires both bounds for dwell and footfall. **Observed** occupancy, dem
 
 All paths below start with `/api/analytics/`. For the full range above, responses echo `siteId`, `fromUtc` and `toUtc` alongside these fields.
 
-| Path | Additional request fields | Response fields and units |
-| --- | --- | --- |
-| `dwell` | None | `avgDwellMinutes` (minutes, rounded to two decimals), `dwellRecords` (count) |
-| `footfall` | None | `footfall` (number of entry events, including repeat visits) |
-| `occupancy` | None | **Observed** `timezone` and hourly `buckets: { utc: number, local: string, avg: number }[]`. Average people present per hour. |
-| `demographics` | None | **Observed** `timezone` and hourly `buckets: { utc: number, local: string, male: number, female: number }[]`. Counts by hour. |
-| `entry-exit` | Optional `pageNumber` (default 1) and `pageSize` (default 50) | Numeric `pageNumber`, `pageSize`, `totalRecords`, `totalPages` and `records` array. Page 2 with a custom size worked. An empty result reported one page. |
+| Path           | Additional request fields                                     | Response fields and units                                                                                                                                |
+| -------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dwell`        | None                                                          | `avgDwellMinutes` (minutes, rounded to two decimals), `dwellRecords` (count)                                                                             |
+| `footfall`     | None                                                          | `footfall` (number of entry events, including repeat visits)                                                                                             |
+| `occupancy`    | None                                                          | **Observed** `timezone` and hourly `buckets: { utc: number, local: string, avg: number }[]`. Average people present per hour.                            |
+| `demographics` | None                                                          | **Observed** `timezone` and hourly `buckets: { utc: number, local: string, male: number, female: number }[]`. Counts by hour.                            |
+| `entry-exit`   | Optional `pageNumber` (default 1) and `pageSize` (default 50) | Numeric `pageNumber`, `pageSize`, `totalRecords`, `totalPages` and `records` array. Page 2 with a custom size worked. An empty result reported one page. |
 
 Each record includes strings `personId`, `personName`, `zoneId`, `zoneName`, `severity`, `entryLocal` and numeric `entryUtc`. **Observed** `gender` was a string absent from the Swagger schema, so callers should allow it to be missing. `exitUtc` (milliseconds), `exitLocal` (string) and `dwellMinutes` (minutes) can all be null for an open visit.
 

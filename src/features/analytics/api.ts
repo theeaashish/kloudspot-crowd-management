@@ -28,7 +28,10 @@ export async function getFootfall(range: AnalyticsRange, signal?: AbortSignal) {
   return data;
 }
 
-export async function getOccupancy(range: AnalyticsRange, signal?: AbortSignal) {
+export async function getOccupancy(
+  range: AnalyticsRange,
+  signal?: AbortSignal,
+) {
   const { data } = await apiClient.post<Occupancy>(
     "/api/analytics/occupancy",
     range,
@@ -37,7 +40,10 @@ export async function getOccupancy(range: AnalyticsRange, signal?: AbortSignal) 
   return data;
 }
 
-export async function getDemographics(range: AnalyticsRange, signal?: AbortSignal) {
+export async function getDemographics(
+  range: AnalyticsRange,
+  signal?: AbortSignal,
+) {
   const { data } = await apiClient.post<Demographics>(
     "/api/analytics/demographics",
     range,

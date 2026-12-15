@@ -10,7 +10,10 @@ export function useCrowdEntries(params: CrowdEntriesRequest) {
   const sessionId = useSessionId();
   return useQuery({
     queryKey: crowdEntryKeys.page(sessionId, params),
-    queryFn: sessionId === null ? skipToken : ({ signal }) => getCrowdEntries(params, signal),
+    queryFn:
+      sessionId === null
+        ? skipToken
+        : ({ signal }) => getCrowdEntries(params, signal),
     placeholderData: (previous, previousQuery) => {
       // An observer can retain the last page even after its cache entry is removed.
       if (
