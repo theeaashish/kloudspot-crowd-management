@@ -43,3 +43,13 @@ No comparison fields were returned. Request another range for comparisons. Occup
 **Verified transport only.** A standard Engine.IO v4 polling handshake at `/socket.io/` on the staging API origin returned HTTP 200, allowed wildcard origin, advertised a WebSocket upgrade, and reported a 25 s ping interval and 20 s timeout.
 
 Swagger provides no Socket.IO namespace, authentication method, room subscription, event names, payload schemas or reconnect/resubscribe rules. The handshake alone cannot establish these. Entry/exit alerts and live occupancy are assignment requirements. Socket client setup and the socket environment variable are deferred pending the application contract.
+
+## Browser session lifecycle
+
+The React session snapshot is undefined during hydration, null when signed out, a non-secret session number when signed in, or `"expired"` after expiry. The shared route guard waits for initialization, replaces authentication routes, and keys protected content by session. It controls presentation only. The API authorizes requests.
+
+**Reloading the page or opening a new tab requires signing in again.** The bearer token lives only in this tab's memory. This limits persistence on shared devices, though malicious script running in the page could still use an active session. An HttpOnly cookie would require a same-origin proxy for protected API calls and a separate solution for the future cross-origin socket handshake. Keep Axios direct until those contracts are known. A future socket client can subscribe via `subscribeToSession` and disconnect on a session change.
+
+The client uses JWT expiry only to end a session early. Protected 401 responses end the matching session, including when a token has no readable expiry. Logout and expiry remove protected queries and cancel their in-flight requests. No refresh or server logout endpoint is assumed.
+
+`GET /api/sites` uses the same bearer interceptor and session-scoped cache as analytics. Swagger defines each zone with string `zoneId` and `name`, plus `securityLevel` of `high`, `medium`, or `low`.

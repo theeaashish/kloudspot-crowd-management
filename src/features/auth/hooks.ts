@@ -5,14 +5,23 @@ import { useSyncExternalStore } from "react";
 import { login } from "./api";
 import {
   beginLogin,
-  getSessionId,
+  getSessionStatus,
   setSession,
   subscribeToSession,
 } from "./session";
 import type { LoginRequest } from "./types";
 
 export function useSessionId() {
-  return useSyncExternalStore(subscribeToSession, getSessionId, () => null);
+  const session = useSessionStatus();
+  return typeof session === "number" ? session : null;
+}
+
+export function useSessionStatus() {
+  return useSyncExternalStore(
+    subscribeToSession,
+    getSessionStatus,
+    () => undefined,
+  );
 }
 
 export function useLogin() {

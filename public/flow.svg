@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" fill="none">
+  <defs>
+    <path id="flow" d="M-20 345 C400 345 450 930 930 595 S1300 245 1460 245" stroke="#4386ec" stroke-width="2" stroke-linecap="round" stroke-dasharray=".1 11"/>
+    <g id="band">
+      <use href="#flow"/>
+      <use href="#flow" transform="translate(0 12)"/>
+      <use href="#flow" transform="translate(0 24)"/>
+      <use href="#flow" transform="translate(0 36)"/>
+      <use href="#flow" transform="translate(0 48)"/>
+    </g>
+  </defs>
+  <use href="#band" opacity=".10"/>
+  <use href="#band" y="60" opacity=".19"/>
+  <use href="#band" y="120" opacity=".24"/>
+  <use href="#band" y="180" opacity=".16"/>
+  <use href="#band" y="240" opacity=".08"/>
+</svg>
