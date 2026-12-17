@@ -39,8 +39,15 @@ function severityBadgeClass(level: string) {
 }
 
 export function CrowdEntriesView() {
-  const { activeSite, sitesLoading, sitesError, retrySites, range } =
-    useDashboard();
+  const {
+    activeSite,
+    sitesLoading,
+    sitesError,
+    retrySites,
+    range,
+    getAnchorMs,
+    preset,
+  } = useDashboard();
 
   const [pagination, setPagination] = useState({ key: "", page: 1 });
   const [pageSize, setPageSize] = useState<number>(20);
@@ -48,22 +55,23 @@ export function CrowdEntriesView() {
   const [severityFilter, setSeverityFilter] =
     useState<(typeof SEVERITY_FILTERS)[number]>("all");
 
-  const rangeKey = range
-    ? `${range.siteId}:${range.fromUtc}:${range.toUtc}`
-    : "";
-  const pageNumber = pagination.key === rangeKey ? pagination.page : 1;
+  // Reset pagination on site or range preset change, never on live toUtc ticks.
+  const filterScopeKey = activeSite ? `${activeSite.siteId}:${preset}` : "";
+  const pageNumber = pagination.key === filterScopeKey ? pagination.page : 1;
 
-  const fallbackRange = range ?? { siteId: "", fromUtc: 0, toUtc: 0 };
-  const entriesQuery = useCrowdEntries({
-    ...fallbackRange,
-    pageNumber,
-    pageSize,
-  });
-
-  const records = useMemo(
-    () => entriesQuery.data?.records ?? [],
-    [entriesQuery.data?.records],
+  const entriesQuery = useCrowdEntries(
+    range
+      ? {
+          ...range,
+          pageNumber,
+          pageSize,
+        }
+      : null,
+    getAnchorMs,
   );
+
+  const page = entriesQuery.data;
+  const records = useMemo(() => page?.records ?? [], [page]);
 
   const filteredRecords = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -118,8 +126,12 @@ export function CrowdEntriesView() {
     );
   }
 
-  const totalPages = Math.max(entriesQuery.data?.totalPages ?? 1, 1);
-  const totalRecords = entriesQuery.data?.totalRecords ?? 0;
+  const totalPages = Math.max(page?.totalPages ?? 1, 1);
+  const totalRecords = page?.totalRecords ?? 0;
+  const pageOutOfRange =
+    !entriesQuery.isLoading &&
+    entriesQuery.data !== undefined &&
+    pageNumber > totalPages;
 
   return (
     <div className="space-y-5">
@@ -136,7 +148,7 @@ export function CrowdEntriesView() {
             <span className="tabular-nums">
               {totalRecords.toLocaleString()}
             </span>{" "}
-            {totalRecords === 1 ? "record" : "records"}
+            {totalRecords === 1 ? "record" : "records"} · newest first
           </p>
         </div>
       </div>
@@ -160,7 +172,7 @@ export function CrowdEntriesView() {
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
-            aria-label="Filter by severity"
+            aria-label="Filter by severity on current page"
             className="inline-flex h-8 items-center rounded-lg border border-neutral-200/90 bg-neutral-100/70 p-0.5"
           >
             {SEVERITY_FILTERS.map((level) => {
@@ -189,7 +201,7 @@ export function CrowdEntriesView() {
             onValueChange={(value) => {
               if (!value) return;
               setPageSize(Number(value));
-              setPagination({ key: rangeKey, page: 1 });
+              setPagination({ key: filterScopeKey, page: 1 });
             }}
           >
             <SelectTrigger
@@ -209,6 +221,12 @@ export function CrowdEntriesView() {
         </div>
       </div>
 
+      {entriesQuery.isRefetchError && (
+        <p role="status" className="text-xs text-amber-700">
+          Could not refresh entries. Showing the last available data.
+        </p>
+      )}
+
       <div className="overflow-hidden rounded-xl border border-neutral-200/90 bg-white">
         {entriesQuery.isLoading ? (
           <div className="space-y-2.5 p-4">
@@ -216,7 +234,7 @@ export function CrowdEntriesView() {
               <Skeleton key={i} className="h-10 w-full rounded-md" />
             ))}
           </div>
-        ) : entriesQuery.isError ? (
+        ) : entriesQuery.isLoadingError ? (
           <Empty className="min-h-[280px]">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -233,6 +251,28 @@ export function CrowdEntriesView() {
               onClick={() => void entriesQuery.refetch()}
             >
               Retry
+            </Button>
+          </Empty>
+        ) : pageOutOfRange ? (
+          <Empty className="min-h-[260px]">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Users />
+              </EmptyMedia>
+              <EmptyTitle>Page out of range</EmptyTitle>
+              <EmptyDescription>
+                Page {pageNumber} exceeds the current {totalPages} available{" "}
+                {totalPages === 1 ? "page" : "pages"}.
+              </EmptyDescription>
+            </EmptyHeader>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setPagination({ key: filterScopeKey, page: totalPages })
+              }
+            >
+              Go to page {totalPages}
             </Button>
           </Empty>
         ) : filteredRecords.length === 0 ? (
@@ -298,9 +338,9 @@ export function CrowdEntriesView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
-                {filteredRecords.map((entry, idx) => (
+                {filteredRecords.map((entry) => (
                   <tr
-                    key={`${entry.personId}-${entry.entryUtc}-${idx}`}
+                    key={`${entry.personId}-${entry.zoneId}-${entry.entryUtc}`}
                     className="transition-colors hover:bg-neutral-50/80"
                   >
                     <td className="px-4 py-2.5">
@@ -334,7 +374,7 @@ export function CrowdEntriesView() {
                       {entry.exitLocal ?? "—"}
                     </td>
                     <td className="px-4 py-2.5 text-right tabular-nums">
-                      {entry.dwellMinutes === null ? (
+                      {entry.exitUtc === null ? (
                         <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
                           <span className="size-1.5 rounded-full bg-emerald-500" />
                           Active
@@ -353,19 +393,26 @@ export function CrowdEntriesView() {
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200/80 bg-neutral-50/50 px-4 py-2.5 text-xs text-neutral-600">
-          <span className="tabular-nums">
-            Page {pageNumber} of {totalPages} · {totalRecords.toLocaleString()}{" "}
-            total
-          </span>
+          <div className="flex flex-wrap items-center gap-2 tabular-nums">
+            <span>
+              Page {pageNumber} of {totalPages} ·{" "}
+              {totalRecords.toLocaleString()} total
+            </span>
+            {(searchTerm || severityFilter !== "all") && (
+              <span className="text-neutral-400">
+                (filters apply to current page)
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={pageNumber <= 1 || entriesQuery.isFetching}
+              disabled={pageNumber <= 1 || entriesQuery.isPlaceholderData}
               onClick={() =>
                 setPagination({
-                  key: rangeKey,
+                  key: filterScopeKey,
                   page: Math.max(1, pageNumber - 1),
                 })
               }
@@ -378,10 +425,12 @@ export function CrowdEntriesView() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={pageNumber >= totalPages || entriesQuery.isFetching}
+              disabled={
+                pageNumber >= totalPages || entriesQuery.isPlaceholderData
+              }
               onClick={() =>
                 setPagination({
-                  key: rangeKey,
+                  key: filterScopeKey,
                   page: Math.min(totalPages, pageNumber + 1),
                 })
               }

@@ -5,6 +5,7 @@ import { Layers, LogOut, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { SVGProps } from "react";
+import type { SocketConnectionStatus } from "@/features/realtime/types";
 import type { Site } from "@/features/sites/types";
 import { cn } from "@/lib/utils";
 
@@ -62,15 +63,46 @@ const SettingsBulk = icon(
 export interface SidebarProps {
   activeSite?: Site | null;
   sitesCount?: number;
+  connectionStatus?: SocketConnectionStatus;
+  hasLiveSnapshot?: boolean;
+  isLiveStale?: boolean;
   onSignOut?: () => void;
   onNavigate?: () => void;
   onCloseDrawer?: () => void;
   className?: string;
 }
 
+function statusMeta(
+  status: SocketConnectionStatus,
+  hasLiveSnapshot: boolean,
+  isLiveStale: boolean,
+) {
+  switch (status) {
+    case "connected":
+      if (isLiveStale) {
+        return { label: "Live data stale", dotClass: "bg-amber-500" };
+      }
+      if (hasLiveSnapshot) {
+        return { label: "Live stream active", dotClass: "bg-emerald-500" };
+      }
+      return { label: "Connected · awaiting sync", dotClass: "bg-emerald-500" };
+    case "connecting":
+      return { label: "Connecting stream…", dotClass: "bg-amber-500" };
+    case "reconnecting":
+      return { label: "Reconnecting…", dotClass: "bg-amber-500" };
+    case "disconnected":
+      return { label: "Stream offline", dotClass: "bg-neutral-400" };
+    case "unavailable":
+      return { label: "Live unavailable", dotClass: "bg-rose-500" };
+  }
+}
+
 export function Sidebar({
   activeSite,
   sitesCount,
+  connectionStatus = "connected",
+  hasLiveSnapshot = false,
+  isLiveStale = false,
   onSignOut,
   onNavigate,
   onCloseDrawer,
@@ -254,9 +286,17 @@ export function Sidebar({
         <div className="flex items-center justify-between gap-2 px-2.5 pb-2 text-[11.5px] text-[#7b7f87]">
           <span className="flex items-center gap-1.5">
             <SettingsBulk size={14} className="shrink-0 text-[#130f26]/70" />
-            <span>Session active</span>
+            <span>
+              {statusMeta(connectionStatus, hasLiveSnapshot, isLiveStale).label}
+            </span>
           </span>
-          <span className="size-1.5 rounded-full bg-emerald-500" />
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              statusMeta(connectionStatus, hasLiveSnapshot, isLiveStale)
+                .dotClass,
+            )}
+          />
         </div>
         {onSignOut && (
           <button

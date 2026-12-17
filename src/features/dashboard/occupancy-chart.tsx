@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Occupancy } from "@/features/analytics/types";
+import {
+  normalizeOccupancyBuckets,
+  splitOccupancySegments,
+} from "./analytics-transforms";
 import { formatBucketDateTime, formatHourLabel } from "./date-range";
 
 interface OccupancyChartProps {
@@ -20,6 +24,8 @@ interface OccupancyChartProps {
   error: boolean;
   onRetry: () => void;
   timezone?: string;
+  rangeFromUtc?: number;
+  rangeToUtc?: number;
 }
 
 function buildSmoothPath(points: { x: number; y: number }[]) {
@@ -41,21 +47,38 @@ export function OccupancyChart({
   error,
   onRetry,
   timezone,
+  rangeFromUtc,
+  rangeToUtc,
 }: OccupancyChartProps) {
   const gradientId = useId();
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 
-  const buckets = useMemo(() => data?.buckets ?? [], [data?.buckets]);
+  const buckets = useMemo(
+    () => normalizeOccupancyBuckets(data?.buckets),
+    [data?.buckets],
+  );
   const chartZone = data?.timezone ?? timezone;
 
-  const { points, maxVal, avgVal, peakIndex, xTickIndices } = useMemo(() => {
+  const {
+    points,
+    segments,
+    maxVal,
+    avgVal,
+    peakIndex,
+    xTicks,
+    isMultiDay,
+    hasGaps,
+  } = useMemo(() => {
     if (buckets.length === 0) {
       return {
         points: [],
+        segments: [],
         maxVal: 0,
         avgVal: 0,
         peakIndex: -1,
-        xTickIndices: [],
+        xTicks: [],
+        isMultiDay: false,
+        hasGaps: false,
       };
     }
 
@@ -68,6 +91,18 @@ export function OccupancyChart({
       if (buckets[i].avg > buckets[bestIdx].avg) bestIdx = i;
     }
 
+    const firstUtc = buckets[0].utc;
+    const lastUtc = buckets[buckets.length - 1].utc;
+    const spanStart =
+      rangeFromUtc !== undefined && Number.isFinite(rangeFromUtc)
+        ? Math.min(rangeFromUtc, firstUtc)
+        : firstUtc;
+    const spanEnd =
+      rangeToUtc !== undefined && Number.isFinite(rangeToUtc)
+        ? Math.max(rangeToUtc, lastUtc)
+        : lastUtc;
+    const spanMs = Math.max(spanEnd - spanStart, 1);
+
     const width = 680;
     const height = 180;
     const padLeft = 40;
@@ -77,45 +112,46 @@ export function OccupancyChart({
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
 
-    const pts = buckets.map((bucket, idx) => {
-      const ratioX = buckets.length === 1 ? 0.5 : idx / (buckets.length - 1);
+    const pts = buckets.map((bucket) => {
+      const ratioX =
+        buckets.length === 1 ? 0.5 : (bucket.utc - spanStart) / spanMs;
       const ratioY = bucket.avg / niceMax;
       return {
+        utc: bucket.utc,
         x: padLeft + ratioX * plotW,
         y: padTop + (1 - ratioY) * plotH,
         bucket,
       };
     });
 
-    const maxTicks = Math.min(6, buckets.length);
-    const ticks: number[] = [];
-    if (maxTicks === 1) {
-      ticks.push(0);
-    } else {
-      for (let i = 0; i < maxTicks; i++) {
-        ticks.push(Math.round((i / (maxTicks - 1)) * (buckets.length - 1)));
-      }
+    const segs = splitOccupancySegments(pts);
+    const multiDay = spanMs > 86_400_000;
+
+    const tickCount = Math.min(5, Math.max(2, buckets.length));
+    const ticks: { utc: number; label: string }[] = [];
+    for (let i = 0; i < tickCount; i++) {
+      const ts = spanStart + (i / (tickCount - 1)) * spanMs;
+      ticks.push({
+        utc: ts,
+        label: formatHourLabel(ts, "", chartZone, multiDay),
+      });
     }
 
     return {
       points: pts,
+      segments: segs,
       maxVal: niceMax,
       avgVal: sum / buckets.length,
       peakIndex: bestIdx,
-      xTickIndices: Array.from(new Set(ticks)),
+      xTicks: ticks,
+      isMultiDay: multiDay,
+      hasGaps: segs.length > 1,
     };
-  }, [buckets]);
+  }, [buckets, rangeFromUtc, rangeToUtc, chartZone]);
 
   const activeIndex =
     hoverIndex !== null && hoverIndex < points.length ? hoverIndex : peakIndex;
   const activePoint = activeIndex >= 0 ? points[activeIndex] : undefined;
-
-  const linePath = useMemo(() => buildSmoothPath(points), [points]);
-  const areaPath = useMemo(() => {
-    if (points.length === 0) return "";
-    const bottomY = 170;
-    return `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${bottomY} L ${points[0].x.toFixed(1)} ${bottomY} Z`;
-  }, [linePath, points]);
 
   return (
     <section
@@ -132,15 +168,16 @@ export function OccupancyChart({
             Hourly occupancy
           </h2>
           <p className="mt-0.5 text-xs text-neutral-500">
-            Average people present per hour
+            Historical hourly average presence
             {chartZone ? ` · ${chartZone}` : ""}
+            {hasGaps ? " · gaps indicate missing hours" : ""}
           </p>
         </div>
 
         {activePoint && !loading && !error && (
           <div className="flex items-center gap-3 rounded-lg border border-neutral-200/80 bg-neutral-50/70 px-2.5 py-1 text-xs">
             <span className="text-neutral-500">
-              {hoverIndex !== null ? "Selected" : "Peak"}:{" "}
+              {hoverIndex !== null ? "Selected" : "Peak avg"}:{" "}
               <span className="font-medium text-neutral-800 tabular-nums">
                 {formatBucketDateTime(
                   activePoint.bucket.utc,
@@ -151,7 +188,7 @@ export function OccupancyChart({
             </span>
             <span className="h-3 w-px bg-neutral-200" />
             <span className="font-semibold text-neutral-950 tabular-nums">
-              {Math.round(activePoint.bucket.avg).toLocaleString()} avg
+              {activePoint.bucket.avg.toFixed(1)} avg
             </span>
           </div>
         )}
@@ -200,7 +237,7 @@ export function OccupancyChart({
             <svg
               viewBox="0 0 680 180"
               role="img"
-              aria-label={`Hourly occupancy chart with ${buckets.length} buckets and average ${Math.round(avgVal)} people`}
+              aria-label={`Hourly occupancy chart with ${buckets.length} buckets and overall average ${Math.round(avgVal)} people`}
               className="h-[196px] w-full select-none"
               onPointerLeave={() => setHoverIndex(null)}
               onPointerMove={(event) => {
@@ -250,14 +287,34 @@ export function OccupancyChart({
                 );
               })}
 
-              <path d={areaPath} fill={`url(#${gradientId})`} />
-              <path
-                d={linePath}
-                fill="none"
-                stroke="#155dfc"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
+              {segments.map((segment, segIdx) => {
+                if (segment.length === 1) {
+                  return (
+                    <circle
+                      key={segIdx}
+                      cx={segment[0].x}
+                      cy={segment[0].y}
+                      r="3"
+                      fill="#155dfc"
+                    />
+                  );
+                }
+                const linePath = buildSmoothPath(segment);
+                const bottomY = 170;
+                const areaPath = `${linePath} L ${segment[segment.length - 1].x.toFixed(1)} ${bottomY} L ${segment[0].x.toFixed(1)} ${bottomY} Z`;
+                return (
+                  <g key={segIdx}>
+                    <path d={areaPath} fill={`url(#${gradientId})`} />
+                    <path
+                      d={linePath}
+                      fill="none"
+                      stroke="#155dfc"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </g>
+                );
+              })}
 
               {activePoint && (
                 <g>
@@ -283,16 +340,15 @@ export function OccupancyChart({
           </div>
 
           <div className="mt-1.5 flex items-center justify-between pl-10 pr-2 text-[11px] text-neutral-400 tabular-nums">
-            {xTickIndices.map((idx) => (
-              <span key={idx}>
-                {formatHourLabel(
-                  buckets[idx].utc,
-                  buckets[idx].local,
-                  chartZone,
-                )}
-              </span>
+            {xTicks.map((tick, idx) => (
+              <span key={`${tick.utc}-${idx}`}>{tick.label}</span>
             ))}
           </div>
+          {isMultiDay && (
+            <p className="mt-1 pl-10 text-[10.5px] text-neutral-400">
+              Timestamps displayed in {chartZone ?? "site timezone"}
+            </p>
+          )}
         </div>
       )}
     </section>

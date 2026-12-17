@@ -12,6 +12,11 @@ export function getAuthorization() {
   return session && session !== "expired" ? session.authorization : undefined;
 }
 
+export function getAuthToken() {
+  if (!session || session === "expired") return undefined;
+  return session.authorization.replace(/^Bearer\s+/i, "");
+}
+
 export function getSessionId() {
   return session && session !== "expired" ? session.id : null;
 }

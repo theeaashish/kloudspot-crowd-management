@@ -1,6 +1,21 @@
-import type { CrowdEntriesRequest } from "./types";
+import type { DashboardRange } from "@/features/dashboard/date-range";
+
+export interface EntriesPageRange extends DashboardRange {
+  pageNumber: number;
+  pageSize: number;
+}
 
 export const crowdEntryKeys = {
-  page: (sessionId: number | null, params: CrowdEntriesRequest) =>
-    ["protected", sessionId, "crowd-entries", params] as const,
+  all: (sessionId: number | null) =>
+    ["protected", sessionId, "crowd-entries"] as const,
+  site: (sessionId: number | null, siteId: string) =>
+    ["protected", sessionId, "crowd-entries", siteId] as const,
+  page: (sessionId: number | null, params: EntriesPageRange | null) =>
+    [
+      "protected",
+      sessionId,
+      "crowd-entries",
+      params?.siteId ?? "",
+      params,
+    ] as const,
 };

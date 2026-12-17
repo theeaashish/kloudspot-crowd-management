@@ -12,7 +12,11 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Demographics } from "@/features/analytics/types";
-import { formatHourLabel } from "./date-range";
+import {
+  computeDemographicSummary,
+  normalizeDemographicBuckets,
+} from "./analytics-transforms";
+import { formatBucketDateTime, formatHourLabel } from "./date-range";
 
 interface DemographicsPanelProps {
   data?: Demographics;
@@ -20,6 +24,8 @@ interface DemographicsPanelProps {
   error: boolean;
   onRetry: () => void;
   timezone?: string;
+  rangeFromUtc?: number;
+  rangeToUtc?: number;
 }
 
 export function DemographicsPanel({
@@ -28,32 +34,58 @@ export function DemographicsPanel({
   error,
   onRetry,
   timezone,
+  rangeFromUtc,
+  rangeToUtc,
 }: DemographicsPanelProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const buckets = useMemo(() => data?.buckets ?? [], [data?.buckets]);
+  const buckets = useMemo(
+    () => normalizeDemographicBuckets(data?.buckets),
+    [data?.buckets],
+  );
   const chartZone = data?.timezone ?? timezone;
 
-  const { totalMale, totalFemale, malePct, femalePct, maxBucket } =
-    useMemo(() => {
-      let male = 0;
-      let female = 0;
-      let peak = 1;
-      for (const b of buckets) {
-        male += b.male;
-        female += b.female;
-        peak = Math.max(peak, b.male + b.female);
-      }
-      const total = male + female;
-      return {
-        totalMale: male,
-        totalFemale: female,
-        malePct: total > 0 ? Math.round((male / total) * 100) : 0,
-        femalePct: total > 0 ? Math.round((female / total) * 100) : 0,
-        maxBucket: peak,
-      };
-    }, [buckets]);
+  const { summary, maxBucket, spanStart, spanMs, isMultiDay } = useMemo(() => {
+    const agg = computeDemographicSummary(buckets);
+    let peak = 1;
+    for (const b of buckets) {
+      peak = Math.max(peak, b.male + b.female);
+    }
 
-  const hovered = hoverIdx !== null ? buckets[hoverIdx] : undefined;
+    const firstUtc = buckets[0]?.utc ?? 0;
+    const lastUtc = buckets[buckets.length - 1]?.utc ?? 0;
+    const start =
+      rangeFromUtc !== undefined && Number.isFinite(rangeFromUtc)
+        ? Math.min(rangeFromUtc, firstUtc)
+        : firstUtc;
+    const end =
+      rangeToUtc !== undefined && Number.isFinite(rangeToUtc)
+        ? Math.max(rangeToUtc, lastUtc)
+        : lastUtc;
+    const span = Math.max(end - start, 1);
+
+    return {
+      summary: agg,
+      maxBucket: peak,
+      spanStart: start,
+      spanMs: span,
+      isMultiDay: span > 86_400_000,
+    };
+  }, [buckets, rangeFromUtc, rangeToUtc]);
+
+  const hovered =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < buckets.length
+      ? buckets[hoverIdx]
+      : undefined;
+
+  const activeStats = useMemo(() => {
+    if (!hovered) return summary;
+    return computeDemographicSummary([hovered]);
+  }, [hovered, summary]);
+
+  const donutRadius = 30;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const maleArc = (activeStats.malePct / 100) * donutCircumference;
+  const femaleArc = (activeStats.femalePct / 100) * donutCircumference;
 
   return (
     <section
@@ -71,22 +103,26 @@ export function DemographicsPanel({
               Demographics
             </h2>
             <p className="mt-0.5 text-xs text-neutral-500">
-              Hourly presence counts by bucket
+              {hovered
+                ? "Selected hour average presence"
+                : "Mean hourly presence by gender"}
             </p>
           </div>
           {hovered && (
-            <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 tabular-nums">
-              {formatHourLabel(hovered.utc, hovered.local, chartZone)}
+            <span className="shrink-0 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700 tabular-nums">
+              {formatBucketDateTime(hovered.utc, hovered.local, chartZone)}
             </span>
           )}
         </div>
 
         {loading ? (
           <div className="mt-5 space-y-4">
-            <Skeleton className="h-2.5 w-full rounded-full" />
-            <div className="grid grid-cols-2 gap-3">
-              <Skeleton className="h-12 w-full rounded-lg" />
-              <Skeleton className="h-12 w-full rounded-lg" />
+            <div className="flex items-center gap-4">
+              <Skeleton className="size-[76px] shrink-0 rounded-full" />
+              <div className="grid flex-1 grid-cols-2 gap-2.5">
+                <Skeleton className="h-14 w-full rounded-lg" />
+                <Skeleton className="h-14 w-full rounded-lg" />
+              </div>
             </div>
             <Skeleton className="h-24 w-full rounded-lg" />
           </div>
@@ -119,96 +155,189 @@ export function DemographicsPanel({
           </Empty>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-neutral-100">
-              <div
-                style={{ width: `${malePct}%` }}
-                className="bg-accent-600 transition-all duration-200"
-              />
-              <div
-                style={{ width: `${femalePct}%` }}
-                className="bg-teal-500 transition-all duration-200"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/60 px-3 py-2">
-                <div className="flex items-center gap-1.5 text-xs text-neutral-600">
-                  <span className="size-2 rounded-full bg-accent-600" />
-                  <span>Male</span>
-                </div>
-                <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <span className="text-base font-semibold tracking-tight text-neutral-950 tabular-nums">
-                    {(hovered ? hovered.male : totalMale).toLocaleString()}
+            <div className="flex items-center gap-3.5">
+              <div className="relative flex size-[76px] shrink-0 items-center justify-center">
+                <svg
+                  viewBox="0 0 76 76"
+                  role="img"
+                  aria-label={`Gender split donut chart: ${activeStats.malePct}% male, ${activeStats.femalePct}% female`}
+                  className="size-[76px] -rotate-90"
+                >
+                  <circle
+                    cx="38"
+                    cy="38"
+                    r={donutRadius}
+                    fill="none"
+                    stroke="#f1f5f9"
+                    strokeWidth="9"
+                  />
+                  {activeStats.totalValue > 0 && (
+                    <>
+                      <circle
+                        cx="38"
+                        cy="38"
+                        r={donutRadius}
+                        fill="none"
+                        stroke="#155dfc"
+                        strokeWidth="9"
+                        strokeDasharray={`${maleArc} ${donutCircumference}`}
+                        strokeDashoffset="0"
+                      />
+                      <circle
+                        cx="38"
+                        cy="38"
+                        r={donutRadius}
+                        fill="none"
+                        stroke="#14b8a6"
+                        strokeWidth="9"
+                        strokeDasharray={`${femaleArc} ${donutCircumference}`}
+                        strokeDashoffset={-maleArc}
+                      />
+                    </>
+                  )}
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[11px] leading-none font-semibold text-neutral-950 tabular-nums">
+                    {activeStats.totalValue > 0
+                      ? `${Math.round(activeStats.malePct)}%`
+                      : "—"}
                   </span>
-                  <span className="text-[11px] font-medium text-neutral-500 tabular-nums">
-                    {malePct}%
+                  <span className="mt-0.5 text-[9.5px] leading-none text-neutral-400">
+                    Male
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/60 px-3 py-2">
-                <div className="flex items-center gap-1.5 text-xs text-neutral-600">
-                  <span className="size-2 rounded-full bg-teal-500" />
-                  <span>Female</span>
+              <div className="grid flex-1 grid-cols-2 gap-2.5">
+                <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/60 px-2.5 py-2">
+                  <div className="flex items-center gap-1.5 text-[11.5px] text-neutral-600">
+                    <span className="size-2 rounded-full bg-accent-600" />
+                    <span>Male</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-1">
+                    <span className="text-sm font-semibold tracking-tight text-neutral-950 tabular-nums">
+                      {activeStats.maleValue.toFixed(1)}
+                    </span>
+                    <span className="text-[11px] font-medium text-neutral-500 tabular-nums">
+                      {activeStats.malePct}%
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <span className="text-base font-semibold tracking-tight text-neutral-950 tabular-nums">
-                    {(hovered ? hovered.female : totalFemale).toLocaleString()}
-                  </span>
-                  <span className="text-[11px] font-medium text-neutral-500 tabular-nums">
-                    {femalePct}%
-                  </span>
+
+                <div className="rounded-lg border border-neutral-200/80 bg-neutral-50/60 px-2.5 py-2">
+                  <div className="flex items-center gap-1.5 text-[11.5px] text-neutral-600">
+                    <span className="size-2 rounded-full bg-teal-500" />
+                    <span>Female</span>
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-1">
+                    <span className="text-sm font-semibold tracking-tight text-neutral-950 tabular-nums">
+                      {activeStats.femaleValue.toFixed(1)}
+                    </span>
+                    <span className="text-[11px] font-medium text-neutral-500 tabular-nums">
+                      {activeStats.femalePct}%
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
 
             <div>
-              <div
-                className="flex h-24 items-end gap-1 pt-2"
-                onMouseLeave={() => setHoverIdx(null)}
+              <svg
+                viewBox="0 0 340 88"
+                role="img"
+                aria-label={`Hourly demographic trend across ${buckets.length} buckets`}
+                className="h-24 w-full select-none"
+                onPointerLeave={() => setHoverIdx(null)}
+                onPointerMove={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const xSvg = ((event.clientX - rect.left) / rect.width) * 340;
+                  let nearest = 0;
+                  let bestDist = Infinity;
+                  for (let i = 0; i < buckets.length; i++) {
+                    const ratioX =
+                      buckets.length === 1
+                        ? 0.5
+                        : (buckets[i].utc - spanStart) / spanMs;
+                    const cx = 6 + ratioX * 328;
+                    const dist = Math.abs(cx - xSvg);
+                    if (dist < bestDist) {
+                      bestDist = dist;
+                      nearest = i;
+                    }
+                  }
+                  setHoverIdx(nearest);
+                }}
               >
-                {buckets.slice(-18).map((bucket, idx, sliced) => {
-                  const originalIdx = buckets.length - sliced.length + idx;
-                  const total = bucket.male + bucket.female;
-                  const heightPct = Math.max(
-                    Math.round((total / maxBucket) * 100),
-                    4,
+                <line x1="0" y1="86" x2="340" y2="86" stroke="#ececec" />
+                {buckets.map((bucket, idx) => {
+                  const ratioX =
+                    buckets.length === 1
+                      ? 0.5
+                      : (bucket.utc - spanStart) / spanMs;
+                  const slotW = Math.max(
+                    Math.min(328 / Math.max(buckets.length, 12) - 1.5, 16),
+                    1.5,
                   );
-                  const femaleShare =
-                    total > 0 ? (bucket.female / total) * 100 : 0;
-                  const isHovered = hoverIdx === originalIdx;
+                  const x = 6 + ratioX * (328 - slotW);
+                  const total = bucket.male + bucket.female;
+                  const totalH = Math.max(
+                    (total / maxBucket) * 80,
+                    total > 0 ? 3 : 0,
+                  );
+                  const femaleH =
+                    total > 0 ? (bucket.female / total) * totalH : 0;
+                  const maleH = totalH - femaleH;
+                  const yFemale = 86 - totalH;
+                  const yMale = 86 - maleH;
+                  const dim = hoverIdx !== null && hoverIdx !== idx;
 
                   return (
-                    <button
-                      key={bucket.utc}
-                      type="button"
-                      onMouseEnter={() => setHoverIdx(originalIdx)}
-                      onFocus={() => setHoverIdx(originalIdx)}
-                      onBlur={() => setHoverIdx(null)}
-                      aria-label={`${formatHourLabel(bucket.utc, bucket.local, chartZone)}: ${bucket.male} male, ${bucket.female} female`}
-                      className="group flex h-full flex-1 items-end rounded-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      <span
-                        style={{ height: `${heightPct}%` }}
-                        className={`flex w-full flex-col overflow-hidden rounded-[3px] transition-opacity ${
-                          hoverIdx !== null && !isHovered
-                            ? "opacity-45"
-                            : "opacity-100"
-                        }`}
-                      >
-                        <span
-                          style={{ height: `${femaleShare}%` }}
-                          className="w-full bg-teal-500"
+                    <g key={bucket.utc} opacity={dim ? 0.4 : 1}>
+                      {femaleH > 0 && (
+                        <rect
+                          x={x}
+                          y={yFemale}
+                          width={slotW}
+                          height={femaleH}
+                          rx="1"
+                          fill="#14b8a6"
                         />
-                        <span className="w-full flex-1 bg-accent-600" />
-                      </span>
-                    </button>
+                      )}
+                      {maleH > 0 && (
+                        <rect
+                          x={x}
+                          y={yMale}
+                          width={slotW}
+                          height={maleH}
+                          rx="1"
+                          fill="#155dfc"
+                        />
+                      )}
+                    </g>
                   );
                 })}
+              </svg>
+              <div className="mt-1 flex items-center justify-between text-[11px] text-neutral-400 tabular-nums">
+                <span>
+                  {formatHourLabel(
+                    buckets[0].utc,
+                    buckets[0].local,
+                    chartZone,
+                    isMultiDay,
+                  )}
+                </span>
+                <span>
+                  {buckets.length} {buckets.length === 1 ? "hour" : "hours"}
+                </span>
+                <span>
+                  {formatHourLabel(
+                    buckets[buckets.length - 1].utc,
+                    buckets[buckets.length - 1].local,
+                    chartZone,
+                    isMultiDay,
+                  )}
+                </span>
               </div>
-              <p className="mt-1.5 text-[11px] text-neutral-400">
-                Hover or focus bars to inspect hourly counts
-              </p>
             </div>
           </div>
         )}

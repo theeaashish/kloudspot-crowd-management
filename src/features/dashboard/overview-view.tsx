@@ -6,7 +6,11 @@ import {
   Clock,
   Footprints,
   MapPin,
+  Minus,
+  Radio,
   Shield,
+  TrendingDown,
+  TrendingUp,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -28,8 +32,16 @@ import {
 } from "@/features/analytics/hooks";
 import { useCrowdEntries } from "@/features/crowd-entries/hooks";
 import { cn } from "@/lib/utils";
+import { normalizeOccupancyBuckets } from "./analytics-transforms";
 import { useDashboard } from "./dashboard-context";
-import { formatDwellMinutes, formatHourLabel } from "./date-range";
+import {
+  areComparisonWindowsCompatible,
+  calculateComparison,
+  formatDwellMinutes,
+  formatHourLabel,
+  formatTimeWithSeconds,
+  type ComparisonResult,
+} from "./date-range";
 import { DemographicsPanel } from "./demographics-panel";
 import { OccupancyChart } from "./occupancy-chart";
 
@@ -44,26 +56,130 @@ function severityBadgeClass(level: string) {
   return "bg-neutral-100 text-neutral-700 ring-neutral-500/15";
 }
 
-export function OverviewView() {
-  const { activeSite, sitesLoading, sitesError, retrySites, range, preset } =
-    useDashboard();
+function ComparisonIndicator({
+  result,
+  loading,
+  error,
+  periodLabel,
+  formatDelta,
+}: {
+  result: ComparisonResult;
+  loading: boolean;
+  error: boolean;
+  periodLabel: string;
+  formatDelta?: (delta: number) => string;
+}) {
+  if (loading) {
+    return <p className="mt-1.5 text-[11px] text-neutral-400">Comparing…</p>;
+  }
+  if (error) {
+    return (
+      <p className="mt-1.5 text-[11px] text-neutral-400">
+        Comparison unavailable
+      </p>
+    );
+  }
+  if (result.kind === "unavailable") {
+    return (
+      <p className="mt-1.5 text-[11px] text-neutral-400">No prior baseline</p>
+    );
+  }
+  if (result.kind === "flat") {
+    return (
+      <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-neutral-500 tabular-nums">
+        <Minus aria-hidden className="size-3 text-neutral-400" />
+        <span>0% {periodLabel}</span>
+      </p>
+    );
+  }
+  if (result.kind === "no-baseline") {
+    const sign = result.delta > 0 ? "+" : "";
+    const label = formatDelta
+      ? formatDelta(result.delta)
+      : `${sign}${Math.round(result.delta).toLocaleString()}`;
+    return (
+      <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-neutral-600 tabular-nums">
+        <TrendingUp aria-hidden className="size-3 text-neutral-500" />
+        <span>
+          {label} vs 0 {periodLabel}
+        </span>
+      </p>
+    );
+  }
 
-  const fallbackRange = range ?? { siteId: "", fromUtc: 0, toUtc: 0 };
-  const footfall = useFootfall(fallbackRange);
-  const dwell = useAverageDwellTime(fallbackRange);
-  const occupancy = useOccupancy(fallbackRange);
-  const demographics = useDemographics(fallbackRange);
-  const recentEntries = useCrowdEntries({
-    ...fallbackRange,
-    pageNumber: 1,
-    pageSize: 6,
-  });
+  const Icon =
+    result.direction === "up"
+      ? TrendingUp
+      : result.direction === "down"
+        ? TrendingDown
+        : Minus;
+  const sign = result.pct > 0 ? "+" : "";
+
+  return (
+    <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-neutral-600 tabular-nums">
+      <Icon aria-hidden className="size-3 text-neutral-500" />
+      <span className="font-medium text-neutral-800">
+        {sign}
+        {result.pct.toFixed(1)}%
+      </span>
+      <span className="text-neutral-500">{periodLabel}</span>
+    </p>
+  );
+}
+
+export function OverviewView() {
+  const {
+    activeSite,
+    sitesLoading,
+    sitesError,
+    retrySites,
+    range,
+    comparisonRange,
+    getAnchorMs,
+    effectiveTimeZone,
+    preset,
+    connectionStatus,
+    liveOccupancy,
+    isLiveStale,
+    liveAlerts,
+  } = useDashboard();
+
+  const footfall = useFootfall(range, getAnchorMs);
+  const dwell = useAverageDwellTime(range, getAnchorMs);
+  const occupancy = useOccupancy(range, getAnchorMs);
+  const demographics = useDemographics(range, getAnchorMs);
+  const recentEntries = useCrowdEntries(
+    range ? { ...range, pageNumber: 1, pageSize: 6 } : null,
+    getAnchorMs,
+  );
+
+  // Parallel previous-period queries for accurate equivalent-period comparisons.
+  const prevFootfall = useFootfall(comparisonRange, getAnchorMs);
+  const prevDwell = useAverageDwellTime(comparisonRange, getAnchorMs);
+  const prevOccupancy = useOccupancy(comparisonRange, getAnchorMs);
+
+  const normalizedOccBuckets = useMemo(
+    () => normalizeOccupancyBuckets(occupancy.data?.buckets),
+    [occupancy.data?.buckets],
+  );
+  const normalizedPrevOccBuckets = useMemo(
+    () => normalizeOccupancyBuckets(prevOccupancy.data?.buckets),
+    [prevOccupancy.data?.buckets],
+  );
 
   const peakBucket = useMemo(() => {
-    const buckets = occupancy.data?.buckets ?? [];
-    if (buckets.length === 0) return null;
-    return buckets.reduce((best, cur) => (cur.avg > best.avg ? cur : best));
-  }, [occupancy.data?.buckets]);
+    if (normalizedOccBuckets.length === 0) return null;
+    return normalizedOccBuckets.reduce((best, cur) =>
+      cur.avg > best.avg ? cur : best,
+    );
+  }, [normalizedOccBuckets]);
+
+  const prevPeakBucket = useMemo(() => {
+    if (normalizedPrevOccBuckets.length === 0) return null;
+    return normalizedPrevOccBuckets.reduce((best, cur) =>
+      cur.avg > best.avg ? cur : best,
+    );
+  }, [normalizedPrevOccBuckets]);
 
   const zoneSummary = useMemo(() => {
     const zones = activeSite?.zones ?? [];
@@ -81,9 +197,9 @@ export function OverviewView() {
           <Skeleton className="h-6 w-32" />
           <Skeleton className="h-4 w-64" />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[104px] rounded-xl" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-[116px] rounded-xl" />
           ))}
         </div>
         <div className="grid gap-4 lg:grid-cols-12">
@@ -135,6 +251,66 @@ export function OverviewView() {
       : preset === "24h"
         ? "Last 24 hours"
         : "Last 7 days";
+  const comparisonPeriodLabel =
+    preset === "today"
+      ? "vs yesterday"
+      : preset === "24h"
+        ? "vs prior 24h"
+        : "vs prior 7d";
+
+  const footfallValue =
+    footfall.data && Number.isFinite(footfall.data.footfall)
+      ? footfall.data.footfall
+      : null;
+  const footfallCompatible = areComparisonWindowsCompatible(
+    footfall.data,
+    prevFootfall.data,
+    preset,
+    effectiveTimeZone,
+  );
+  const footfallComparison = footfallCompatible
+    ? calculateComparison(footfallValue, prevFootfall.data?.footfall)
+    : ({ kind: "unavailable" } as const);
+
+  const currentDwellValid =
+    dwell.data && dwell.data.dwellRecords > 0
+      ? dwell.data.avgDwellMinutes
+      : null;
+  const prevDwellValid =
+    prevDwell.data && prevDwell.data.dwellRecords > 0
+      ? prevDwell.data.avgDwellMinutes
+      : null;
+  const dwellCompatible = areComparisonWindowsCompatible(
+    dwell.data,
+    prevDwell.data,
+    preset,
+    effectiveTimeZone,
+  );
+  const dwellComparison = dwellCompatible
+    ? calculateComparison(currentDwellValid, prevDwellValid)
+    : ({ kind: "unavailable" } as const);
+
+  const occupancyCompatible = areComparisonWindowsCompatible(
+    occupancy.data,
+    prevOccupancy.data,
+    preset,
+    effectiveTimeZone,
+  );
+  const peakComparison = occupancyCompatible
+    ? calculateComparison(peakBucket?.avg, prevPeakBucket?.avg)
+    : ({ kind: "unavailable" } as const);
+
+  const refreshFailed = [
+    footfall,
+    dwell,
+    occupancy,
+    demographics,
+    recentEntries,
+    prevFootfall,
+    prevDwell,
+    prevOccupancy,
+  ].some((query) => query.isRefetchError);
+  const visibleAlerts = liveAlerts.slice(0, 4);
 
   return (
     <div className="space-y-6">
@@ -150,10 +326,56 @@ export function OverviewView() {
         </div>
       </div>
 
+      {refreshFailed && (
+        <p role="status" className="text-xs text-amber-700">
+          Some figures could not refresh. Showing the last available data.
+        </p>
+      )}
+
       <section
         aria-label="Key metrics"
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
       >
+        <div className="rounded-xl border border-neutral-200/90 bg-white p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-neutral-500">
+            <span>Live occupancy</span>
+            {liveOccupancy !== null ? (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium",
+                  isLiveStale
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-emerald-50 text-emerald-700",
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    isLiveStale ? "bg-amber-500" : "bg-emerald-500",
+                  )}
+                />
+                {isLiveStale ? "Stale" : "Live"}
+              </span>
+            ) : (
+              <Radio aria-hidden className="size-3.5 text-neutral-400" />
+            )}
+          </div>
+          <p className="mt-2.5 text-2xl leading-none font-semibold tracking-tight text-neutral-950 tabular-nums">
+            {liveOccupancy !== null
+              ? liveOccupancy.siteOccupancy.toLocaleString()
+              : "—"}
+          </p>
+          <p className="mt-2 text-xs text-neutral-500 tabular-nums">
+            {liveOccupancy !== null
+              ? `Updated ${formatTimeWithSeconds(liveOccupancy.ts, effectiveTimeZone)}`
+              : connectionStatus === "connected" ||
+                  connectionStatus === "connecting" ||
+                  connectionStatus === "reconnecting"
+                ? "Awaiting live snapshot"
+                : "Live data unavailable"}
+          </p>
+        </div>
+
         <div className="rounded-xl border border-neutral-200/90 bg-white p-4">
           <div className="flex items-center justify-between text-xs font-medium text-neutral-500">
             <span>Footfall</span>
@@ -164,14 +386,20 @@ export function OverviewView() {
               <Skeleton className="h-7 w-24" />
               <Skeleton className="h-3.5 w-32" />
             </div>
-          ) : footfall.isError ? (
+          ) : footfall.isLoadingError ? (
             <p className="mt-3 text-xs text-destructive">Failed to load</p>
           ) : (
             <>
               <p className="mt-2.5 text-2xl leading-none font-semibold tracking-tight text-neutral-950 tabular-nums">
-                {(footfall.data?.footfall ?? 0).toLocaleString()}
+                {footfallValue !== null ? footfallValue.toLocaleString() : "—"}
               </p>
-              <p className="mt-2 text-xs text-neutral-500">
+              <ComparisonIndicator
+                result={footfallComparison}
+                loading={prevFootfall.isLoading}
+                error={prevFootfall.isLoadingError}
+                periodLabel={comparisonPeriodLabel}
+              />
+              <p className="mt-1 text-[11px] text-neutral-400">
                 Recorded entry events
               </p>
             </>
@@ -188,14 +416,25 @@ export function OverviewView() {
               <Skeleton className="h-7 w-24" />
               <Skeleton className="h-3.5 w-36" />
             </div>
-          ) : dwell.isError ? (
+          ) : dwell.isLoadingError ? (
             <p className="mt-3 text-xs text-destructive">Failed to load</p>
           ) : (
             <>
               <p className="mt-2.5 text-2xl leading-none font-semibold tracking-tight text-neutral-950 tabular-nums">
-                {formatDwellMinutes(dwell.data?.avgDwellMinutes ?? 0)}
+                {dwell.data && dwell.data.dwellRecords > 0
+                  ? formatDwellMinutes(dwell.data.avgDwellMinutes)
+                  : "—"}
               </p>
-              <p className="mt-2 text-xs text-neutral-500 tabular-nums">
+              <ComparisonIndicator
+                result={dwellComparison}
+                loading={prevDwell.isLoading}
+                error={prevDwell.isLoadingError}
+                periodLabel={comparisonPeriodLabel}
+                formatDelta={(delta) =>
+                  `${delta > 0 ? "+" : ""}${delta.toFixed(1)} min`
+                }
+              />
+              <p className="mt-1 text-[11px] text-neutral-400 tabular-nums">
                 {(dwell.data?.dwellRecords ?? 0).toLocaleString()} dwell records
               </p>
             </>
@@ -204,7 +443,7 @@ export function OverviewView() {
 
         <div className="rounded-xl border border-neutral-200/90 bg-white p-4">
           <div className="flex items-center justify-between text-xs font-medium text-neutral-500">
-            <span>Peak occupancy</span>
+            <span>Peak hourly avg.</span>
             <Activity aria-hidden className="size-3.5 text-neutral-400" />
           </div>
           {occupancy.isLoading ? (
@@ -212,16 +451,22 @@ export function OverviewView() {
               <Skeleton className="h-7 w-20" />
               <Skeleton className="h-3.5 w-28" />
             </div>
-          ) : occupancy.isError ? (
+          ) : occupancy.isLoadingError ? (
             <p className="mt-3 text-xs text-destructive">Failed to load</p>
           ) : (
             <>
               <p className="mt-2.5 text-2xl leading-none font-semibold tracking-tight text-neutral-950 tabular-nums">
-                {peakBucket ? Math.round(peakBucket.avg).toLocaleString() : "0"}
+                {peakBucket ? Math.round(peakBucket.avg).toLocaleString() : "—"}
               </p>
-              <p className="mt-2 text-xs text-neutral-500 tabular-nums">
+              <ComparisonIndicator
+                result={peakComparison}
+                loading={prevOccupancy.isLoading}
+                error={prevOccupancy.isLoadingError}
+                periodLabel={comparisonPeriodLabel}
+              />
+              <p className="mt-1 text-[11px] text-neutral-400 tabular-nums">
                 {peakBucket
-                  ? `Peak hour at ${formatHourLabel(peakBucket.utc, peakBucket.local, occupancy.data?.timezone ?? activeSite.timezone)}`
+                  ? `At ${formatHourLabel(peakBucket.utc, peakBucket.local, occupancy.data?.timezone ?? effectiveTimeZone, preset === "7d")}`
                   : "No hourly buckets"}
               </p>
             </>
@@ -248,18 +493,22 @@ export function OverviewView() {
           <OccupancyChart
             data={occupancy.data}
             loading={occupancy.isLoading}
-            error={occupancy.isError}
+            error={occupancy.isLoadingError}
             onRetry={() => void occupancy.refetch()}
-            timezone={activeSite.timezone}
+            timezone={effectiveTimeZone}
+            rangeFromUtc={occupancy.data?.fromUtc}
+            rangeToUtc={occupancy.data?.toUtc}
           />
         </div>
         <div className="lg:col-span-4">
           <DemographicsPanel
             data={demographics.data}
             loading={demographics.isLoading}
-            error={demographics.isError}
+            error={demographics.isLoadingError}
             onRetry={() => void demographics.refetch()}
-            timezone={activeSite.timezone}
+            timezone={effectiveTimeZone}
+            rangeFromUtc={demographics.data?.fromUtc}
+            rangeToUtc={demographics.data?.toUtc}
           />
         </div>
       </div>
@@ -293,29 +542,46 @@ export function OverviewView() {
             </p>
           ) : (
             <div className="mt-4 divide-y divide-neutral-100 border-t border-neutral-100">
-              {activeSite.zones.map((zone) => (
-                <div
-                  key={zone.zoneId}
-                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium text-neutral-900">
-                      {zone.name}
-                    </p>
-                    <p className="truncate text-[11px] text-neutral-400">
-                      {zone.zoneId}
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ring-1",
-                      severityBadgeClass(zone.securityLevel),
-                    )}
+              {activeSite.zones.map((zone) => {
+                const liveZone = liveOccupancy?.zones[zone.zoneId];
+                return (
+                  <div
+                    key={zone.zoneId}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
                   >
-                    {zone.securityLevel}
-                  </span>
-                </div>
-              ))}
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-medium text-neutral-900">
+                        {zone.name}
+                      </p>
+                      <p className="truncate text-[11px] text-neutral-400">
+                        {zone.zoneId}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {liveZone && (
+                        <span
+                          className={cn(
+                            "rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums ring-1",
+                            isLiveStale
+                              ? "bg-amber-50/80 text-amber-800 ring-amber-600/15"
+                              : "bg-accent-50 text-accent-700 ring-accent-600/15",
+                          )}
+                        >
+                          {liveZone.occupancy} {isLiveStale ? "stale" : "live"}
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          "rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ring-1",
+                          severityBadgeClass(zone.securityLevel),
+                        )}
+                      >
+                        {zone.securityLevel}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
@@ -333,7 +599,7 @@ export function OverviewView() {
                 Recent crowd entries
               </h2>
               <p className="mt-0.5 text-xs text-neutral-500">
-                Latest entry and exit records
+                Latest historical entry-exit sessions and live alerts
               </p>
             </div>
             <Link
@@ -345,13 +611,83 @@ export function OverviewView() {
             </Link>
           </div>
 
+          <div className="mt-3 rounded-lg border border-neutral-200/80 bg-neutral-50/60 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-neutral-700">
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    connectionStatus === "connected"
+                      ? "bg-emerald-500"
+                      : "bg-neutral-400",
+                  )}
+                />
+                <span>Live alerts</span>
+              </span>
+              <span className="text-[11px] text-neutral-400 tabular-nums">
+                {visibleAlerts.length > 0
+                  ? `${liveAlerts.length} received`
+                  : connectionStatus === "connected"
+                    ? "Listening…"
+                    : "Stream offline"}
+              </span>
+            </div>
+
+            {visibleAlerts.length > 0 && (
+              <div className="mt-2 divide-y divide-neutral-200/60 border-t border-neutral-200/70 pt-1">
+                {visibleAlerts.map((alert) => (
+                  <div
+                    key={alert.eventId}
+                    className="flex items-center justify-between gap-2 py-1.5 text-[11.5px]"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase",
+                          alert.direction === "entry" ||
+                            alert.direction === "zone-entry"
+                            ? "bg-accent-50 text-accent-700"
+                            : alert.direction === "exit" ||
+                                alert.direction === "zone-exit"
+                              ? "bg-neutral-200/80 text-neutral-700"
+                              : "bg-neutral-100 text-neutral-600",
+                        )}
+                      >
+                        {alert.direction.replaceAll("-", " ")}
+                      </span>
+                      <span className="truncate font-medium text-neutral-900">
+                        {alert.personName ?? "Visitor"}
+                      </span>
+                      <span className="truncate text-neutral-500">
+                        {alert.zoneName}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={cn(
+                          "rounded px-1.5 py-0.5 text-[10px] font-medium capitalize ring-1",
+                          severityBadgeClass(alert.severity),
+                        )}
+                      >
+                        {alert.severity}
+                      </span>
+                      <span className="text-neutral-500 tabular-nums">
+                        {formatTimeWithSeconds(alert.ts, effectiveTimeZone)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {recentEntries.isLoading ? (
             <div className="mt-4 space-y-2.5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-9 w-full rounded-md" />
               ))}
             </div>
-          ) : recentEntries.isError ? (
+          ) : recentEntries.isLoadingError ? (
             <Empty className="mt-4 min-h-[180px] border border-neutral-200/80">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -407,7 +743,7 @@ export function OverviewView() {
                 <tbody className="divide-y divide-neutral-100">
                   {recentEntries.data?.records.map((entry, idx) => (
                     <tr
-                      key={`${entry.personId}-${entry.entryUtc}-${idx}`}
+                      key={`${entry.personId}-${entry.zoneId}-${entry.entryUtc}-${idx}`}
                       className="hover:bg-neutral-50/80"
                     >
                       <td className="py-2.5 pr-3 font-medium text-neutral-900">
@@ -430,7 +766,7 @@ export function OverviewView() {
                         {entry.entryLocal}
                       </td>
                       <td className="py-2.5 text-right text-neutral-700 tabular-nums">
-                        {entry.dwellMinutes === null ? (
+                        {entry.exitUtc === null ? (
                           <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700">
                             <span className="size-1.5 rounded-full bg-emerald-500" />
                             Active

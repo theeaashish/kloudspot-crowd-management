@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { logout } from "@/features/auth/session";
+import type { SocketConnectionStatus } from "@/features/realtime/types";
 import { cn } from "@/lib/utils";
 import { Sidebar } from "../../../components/ingot/loopo/Sidebar";
 import { useDashboard } from "./dashboard-context";
@@ -23,6 +24,60 @@ const PRESETS: { value: DateRangePreset; label: string }[] = [
   { value: "7d", label: "7d" },
 ];
 
+function connectionPill(
+  status: SocketConnectionStatus,
+  hasLiveSnapshot: boolean,
+  isLiveStale: boolean,
+) {
+  if (status === "connected") {
+    if (isLiveStale) {
+      return {
+        label: "Stale",
+        dot: "bg-amber-500",
+        pill: "border-amber-200/80 bg-amber-50/70 text-amber-800",
+      };
+    }
+    if (hasLiveSnapshot) {
+      return {
+        label: "Live",
+        dot: "bg-emerald-500",
+        pill: "border-emerald-200/80 bg-emerald-50/70 text-emerald-800",
+      };
+    }
+    return {
+      label: "Connected",
+      dot: "bg-emerald-500",
+      pill: "border-neutral-200/80 bg-neutral-50 text-neutral-700",
+    };
+  }
+  if (status === "connecting") {
+    return {
+      label: "Connecting",
+      dot: "bg-amber-500",
+      pill: "border-neutral-200/80 bg-neutral-50 text-neutral-600",
+    };
+  }
+  if (status === "reconnecting") {
+    return {
+      label: "Reconnecting",
+      dot: "bg-amber-500",
+      pill: "border-amber-200/80 bg-amber-50/70 text-amber-800",
+    };
+  }
+  if (status === "unavailable") {
+    return {
+      label: "Live unavailable",
+      dot: "bg-rose-500",
+      pill: "border-rose-200/80 bg-rose-50/70 text-rose-800",
+    };
+  }
+  return {
+    label: "Disconnected",
+    dot: "bg-neutral-400",
+    pill: "border-neutral-200/80 bg-neutral-50 text-neutral-600",
+  };
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const {
@@ -33,9 +88,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     setSelectedSiteId,
     preset,
     setPreset,
+    timeZoneValid,
+    effectiveTimeZone,
     refreshAll,
     isRefreshing,
+    connectionStatus,
+    liveOccupancy,
+    isLiveStale,
   } = useDashboard();
+
+  const statusBadge = connectionPill(
+    connectionStatus,
+    liveOccupancy !== null,
+    isLiveStale,
+  );
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -59,6 +125,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Sidebar
           activeSite={activeSite}
           sitesCount={sites.length}
+          connectionStatus={connectionStatus}
+          hasLiveSnapshot={liveOccupancy !== null}
+          isLiveStale={isLiveStale}
           onSignOut={logout}
         />
       </aside>
@@ -75,6 +144,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Sidebar
           activeSite={activeSite}
           sitesCount={sites.length}
+          connectionStatus={connectionStatus}
+          hasLiveSnapshot={liveOccupancy !== null}
+          isLiveStale={isLiveStale}
           onSignOut={logout}
           onNavigate={() => setDrawerOpen(false)}
           onCloseDrawer={() => setDrawerOpen(false)}
@@ -117,12 +189,31 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <MapPin aria-hidden className="size-3 text-accent-600" />
                 <span>{activeSite.city}</span>
                 <span className="text-neutral-300">·</span>
-                <span className="text-neutral-500">{activeSite.timezone}</span>
+                <span
+                  className={
+                    timeZoneValid ? "text-neutral-500" : "text-amber-700"
+                  }
+                >
+                  {timeZoneValid
+                    ? activeSite.timezone
+                    : `${effectiveTimeZone} (fallback)`}
+                </span>
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              role="status"
+              aria-live="polite"
+              className={cn(
+                "hidden items-center gap-1.5 rounded-md border px-2 py-1 text-[11.5px] font-medium sm:inline-flex",
+                statusBadge.pill,
+              )}
+            >
+              <span className={cn("size-1.5 rounded-full", statusBadge.dot)} />
+              <span>{statusBadge.label}</span>
+            </span>
             {sites.length > 0 && (
               <Select
                 value={selectedSiteId}
