@@ -2,8 +2,7 @@
 
 A frontend analytics and real-time crowd monitoring dashboard built for the Kloudspot Frontend Software Engineer assessment. The application integrates with Kloudspot's staging backend over HTTPS REST APIs and Socket.IO to monitor site occupancy, footfall, average dwell time, demographic trends, and visitor entry/exit logs across multiple sites and timezones.
 
-- **Live Deployment:** _Pending deployment (URL placeholder)_
-- **Screenshots:** _Overview and Crowd Entries screenshots placeholder_
+- **Live Demo:** [https://kloudspot-crowd-management-opal.vercel.app/](https://kloudspot-crowd-management-opal.vercel.app/)
 
 ## Features
 
