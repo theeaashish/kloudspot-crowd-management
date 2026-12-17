@@ -19,6 +19,6 @@
 
 - REST responses remain the sole source of truth for footfall, average dwell, hourly occupancy, demographics, and paginated crowd entries (no speculative client-side overlays).
 - `live_occupancy` updates in-memory live occupancy snapshots directly without invalidating historical REST queries.
-- `alert` events queue site-scoped targeted resource invalidations (`entry` -> `footfall`, `occupancy`, `demographics`, `entries`; `exit` / `zone-exit` -> `dwell`, `occupancy`, `demographics`, `entries`; `zone-entry` / unknown -> `occupancy`, `demographics`, `entries`) in `PendingBySite` through a coalesced 30s reconciliation deadline.
+- `alert` events queue site-scoped targeted resource invalidations (`entry` -> `footfall`, `occupancy`, `demographics`, `entries`; `exit` / `zone-exit` -> `dwell`, `occupancy`, `demographics`, `entries`; `zone-entry` / unknown -> `occupancy`, `demographics`, `entries`) in `pendingBySite` through a coalesced 30s reconciliation deadline.
 - Invalidations use `refetchType: "active"` and skip `period: "previous"` comparison queries on normal alert bursts, while marking inactive sites stale in cache and flushing pending invalidations when switching back to a site.
 - On socket reconnection, cached occupancy remains marked stale until a new per-site `live_occupancy` arrives, and active site analytics and entries queries reconcile cleanly.
